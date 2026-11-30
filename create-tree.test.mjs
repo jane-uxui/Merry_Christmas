@@ -58,3 +58,83 @@ test('cloud creation stores plain defaults and never writes seeded letter docume
   await assert.rejects(store.create(fields), /이미 트리가/);
   assert.equal(writes.length, 1);
 });
+
+test('visitors only fetch their own letter content; owners fetch all content', async () => {
+  for (const uid of ['writer', 'owner', null]) {
+    const reads = [];
+    const items = ['writer', 'someone-else'].map((authorUid, index) => ({
+      id: String(index), data: () => ({ authorUid, style: 0, x: 50, y: 50, createdAt: 'time' }),
+    }));
+    const ctx = context({
+      appApi: { initializeApp: () => ({}) },
+      authApiMock: { getAuth: () => ({ authStateReady: async () => {}, currentUser: uid ? { uid, isAnonymous: uid !== 'owner' } : null }) },
+      dbMock: {
+        getFirestore: () => ({}), doc: (...args) => args.filter(a => typeof a === 'string').join('/'),
+        collection: (ref, key) => ref + '/' + key,
+        orderBy: () => ({}), limit: () => ({}), query: ref => ref,
+        getDocs: async ref => { assert.equal(ref, 'trees/owner/ornaments'); return { docs: items, size: 2 }; },
+        getDoc: async ref => { reads.push(ref); return { data: () => ({ author: '친구', message: '비밀' }) }; },
+      },
+    });
+    const store = await vm.runInContext(source + '\ncloudStore()', ctx);
+    const page = await store.letters('owner');
+    assert.equal(page.letters.length, 2, 'all decorations remain visible');
+    assert.equal(reads.length, uid === 'owner' ? 2 : uid === 'writer' ? 1 : 0);
+    assert.equal('message' in page.letters[1], uid === 'owner');
+    assert.equal('author' in page.letters[1], uid === 'owner');
+  }
+});
+
+test('new letter writes public decoration and private content in one atomic batch', async () => {
+  const writes = [];
+  let commits = 0;
+  const ctx = context({
+    appApi: { initializeApp: () => ({}) },
+    authApiMock: { getAuth: () => ({ authStateReady: async () => {}, currentUser: { uid: 'writer', isAnonymous: true } }) },
+    dbMock: {
+      getFirestore: () => ({}),
+      doc: (...args) => ({ id: args.length === 1 ? 'new-letter' : args.at(-1) }),
+      collection: (_, name) => name,
+      serverTimestamp: () => 'timestamp',
+      writeBatch: () => ({ set: (ref, value) => writes.push({ ref, value }), commit: async () => { commits++; } }),
+    },
+  });
+  const store = await vm.runInContext(source + '\ncloudStore()', ctx);
+  await store.add('owner', { author: '친구', message: '비밀', style: 0, x: 50, y: 50 });
+  assert.equal(commits, 1);
+  assert.equal(writes.length, 2);
+  assert.equal(writes[0].ref.id, writes[1].ref.id);
+  assert.equal(writes[0].value.message, '비밀');
+  assert.equal('message' in writes[1].value, false);
+  assert.equal('author' in writes[1].value, false);
+});
+
+test('owner migrates old decorations without copying content or overwriting moved ornaments', async () => {
+  const writes = [];
+  const tree = { name: '제인' };
+  const letter = { author: '친구', message: '비밀', authorUid: 'writer', style: 0, x: 50, y: 50, createdAt: 'timestamp' };
+  const ctx = context({
+    appApi: { initializeApp: () => ({}) },
+    authApiMock: { getAuth: () => ({ authStateReady: async () => {}, currentUser: { uid: 'owner', isAnonymous: false } }) },
+    dbMock: {
+      getFirestore: () => ({}), doc: (...args) => args.filter(a => typeof a === 'string').join('/'),
+      collection: (ref, key) => ref + '/' + key, orderBy: () => ({}), limit: () => ({}), query: ref => ref,
+      getDoc: async () => ({ data: () => tree }),
+      getDocs: async () => ({ size: 2, docs: ['old', 'moved'].map(id => ({ id, data: () => letter })) }),
+      runTransaction: async (_, callback) => callback({
+        get: async ref => ({ exists: () => ref.endsWith('/moved') }),
+        set: (ref, value) => writes.push({ ref, value }),
+      }),
+      updateDoc: async (ref, value) => { Object.assign(tree, value); },
+    },
+  });
+  const store = await vm.runInContext(source + '\ncloudStore()', ctx);
+  await store.tree('owner');
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].ref, 'trees/owner/ornaments/old');
+  assert.equal('message' in writes[0].value, false);
+  assert.equal('author' in writes[0].value, false);
+  assert.equal(tree.ornamentsReady, true);
+  await store.tree('owner');
+  assert.equal(writes.length, 1, 'completed migration is not repeated');
+});

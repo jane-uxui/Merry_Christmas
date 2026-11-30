@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname } from 'node:path';
+import share from './api/share.js';
 
 const types = {
   '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css',
@@ -11,6 +12,10 @@ let port = initialPort;
 
 const server = createServer(async (request, response) => {
   const path = new URL(request.url, 'http://localhost').pathname;
+  if ((path === '/' && new URL(request.url, 'http://localhost').searchParams.has('tree')) || path === '/api/share') {
+    await share(request, response);
+    return;
+  }
   const file = path === '/' ? '/index.html' : path;
   if (!/^\/(?:art\/)?[a-zA-Z0-9_.-]+\.[a-z]+$/.test(file)) {
     response.writeHead(404).end();

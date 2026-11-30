@@ -68,7 +68,7 @@ function render() {
   app.innerHTML = scene(tree, false, owner)
     + (owner ? '<label class="light-control">반짝이는 조명 키기 <input id="light" type="checkbox" role="switch"'
       + (tree.lit ? ' checked' : '') + '></label>' : '')
-    + (letters.length ? '<p class="tree-hint">장식을 누르면 편지가 열려요' + (owner ? ' · 끌어서 위치를 바꿔보세요' : '') + '</p>' : '')
+    + (letters.length ? '<p class="tree-hint">' + (owner ? '장식을' : '내 장식을') + ' 누르면 편지가 열려요 · 끌어서 위치를 바꿔보세요</p>' : '')
     + '<div class="actions tree-actions">'
     + (owner
       ? action('invite', '공유하기', '친구에게 공유해서 오너먼트를 추가해달라고 요청해보세요!', true)
@@ -328,9 +328,9 @@ function letterForm() {
     + '<fieldset><legend>어떤 장식에 담을까?</legend>'
     + choices(tree.styles.map(id => [styles[id], id]), styleNames, chosen) + '</fieldset>'
     + '<label>어떤 이름으로 남길까?<input name="author" maxlength="16" required placeholder="친구가 알아볼 이름이나 별명"></label>'
-    + '<label>어떤 말을 전하고 싶어?<span class="message-field"><textarea name="message" maxlength="180" required'
+    + '<label>어떤 말을 전하고 싶어?<span class="message-field"><textarea name="message" maxlength="180" required aria-describedby="message-privacy"'
     + ' placeholder="올해도 너랑 친구여서 좋았어.&#10;내년에도 맛있는 거 많이 먹으러 다니자!"></textarea>'
-    + '<span id="count">0 / 180</span></span></label>'
+    + '<span id="count">0 / 180</span></span><small id="message-privacy" class="message-privacy">이 메시지는 나와 트리 주인만 볼 수 있어요.</small></label>'
     + '<p class="error" role="alert"></p><button class="primary" disabled>트리에 달아주기</button></form>');
   sheet.className = 'compose';
   const form = sheet.querySelector('form');
@@ -472,7 +472,7 @@ async function invite(copyOnly = false) {
   const text = '트리 장식에 편지를 담아 달아주세요 ♥️';
   if (!copyOnly && navigator.share) {
     try {
-      await navigator.share({ title: tree.name + '의 트리를 꾸며주세요!', text, url });
+      await navigator.share({ title: tree.name + '의 크리스마스 트리를 꾸며주세요!', text, url });
       return;
     } catch (error) { if (error.name === 'AbortError') return; }
   }

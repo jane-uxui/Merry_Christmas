@@ -1,6 +1,12 @@
 {
   "framework": null,
   "outputDirectory": "public",
+  "functions": {
+    "api/share.js": { "includeFiles": "public/index.html" }
+  },
+  "rewrites": [
+    { "source": "/", "has": [{ "type": "query", "key": "tree" }], "destination": "/api/share" }
+  ],
   "headers": [
     { "source": "/art/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=86400" }] }
   ]

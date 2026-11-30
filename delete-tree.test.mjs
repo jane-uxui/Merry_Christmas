@@ -5,11 +5,13 @@ import { deleteTreeData } from './public/delete-tree.js';
 function fixture(count, failAt = -1) {
   let parent = { name: 'test' }, commits = 0;
   const letters = new Map(Array.from({ length: count }, (_, i) => ['letter-' + i, {}]));
+  const ornaments = new Set(letters.keys());
   const db = {
+    doc: (_, id) => 'ornament/' + id,
     limit: n => n,
     query: (_, limit) => limit,
     async getDocs(limit) {
-      const docs = [...letters.keys()].slice(0, limit).map(ref => ({ ref }));
+      const docs = [...letters.keys()].slice(0, limit).map(ref => ({ ref, id: ref }));
       return { docs, empty: !docs.length };
     },
     async runTransaction(_, callback) {
@@ -20,8 +22,10 @@ function fixture(count, failAt = -1) {
         delete: ref => writes.push(() => {
           if (ref === 'tree') {
             assert.equal(letters.size, 0, 'parent cannot be removed before all letters');
+            assert.equal(ornaments.size, 0, 'parent cannot be removed before all ornaments');
             parent = null;
-          } else letters.delete(ref);
+          } else if (ref.startsWith('ornament/')) ornaments.delete(ref.slice(9));
+          else letters.delete(ref);
         }),
       });
       if (++commits === failAt) throw new Error('offline');
@@ -29,7 +33,7 @@ function fixture(count, failAt = -1) {
       return result;
     },
   };
-  return { db, letters, parent: () => parent, remove: () => deleteTreeData(db, {}, 'tree', 'letters') };
+  return { db, letters, ornaments, parent: () => parent, remove: () => deleteTreeData(db, {}, 'tree', 'letters', 'ornaments') };
 }
 
 test('deletes all pages before deleting the tree', async () => {

@@ -18,7 +18,8 @@ service cloud.firestore {
     match /trees/{treeId} {
       allow get: if true;
       allow create: if owner(treeId)
-        && shape(request.resource.data, ['name', 'background', 'styles', 'lit', 'createdAt'])
+        && shape(request.resource.data, ['name', 'background', 'styles', 'lit', 'createdAt', 'ornamentsReady'])
+        && request.resource.data.ornamentsReady == true
         && text(request.resource.data.name, 4)
         && request.resource.data.background is int
         && request.resource.data.background >= 0 && request.resource.data.background < 15
@@ -31,11 +32,13 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lit']))
         || (!('deleting' in resource.data) && text(request.resource.data.deleting, 36)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deleting']))
+        || (!('deleting' in resource.data) && request.resource.data.ornamentsReady == true
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ornamentsReady']))
       );
       allow delete: if owner(treeId) && 'deleting' in resource.data;
       match /letters/{letterId} {
-        allow get: if true;
-        allow list: if request.query.limit <= 12;
+        allow get: if owner(treeId) || (request.auth != null && request.auth.uid == resource.data.authorUid);
+        allow list: if owner(treeId) && request.query.limit <= 12;
         allow create: if request.auth != null
           && !('deleting' in get(/databases/$(database)/documents/trees/$(treeId)).data)
           && shape(request.resource.data, ['author', 'message', 'authorUid', 'style', 'x', 'y', 'createdAt'])
@@ -43,7 +46,25 @@ service cloud.firestore {
           && text(request.resource.data.author, 16) && text(request.resource.data.message, 180)
           && request.resource.data.style is int
           && request.resource.data.style in get(/databases/$(database)/documents/trees/$(treeId)).data.styles
-          && request.resource.data.createdAt == request.time && point(request.resource.data);
+          && request.resource.data.createdAt == request.time && point(request.resource.data)
+          && getAfter(/databases/$(database)/documents/trees/$(treeId)/ornaments/$(letterId)).data.authorUid == request.auth.uid;
+        allow update: if false;
+        allow delete: if owner(treeId);
+      }
+      match /ornaments/{letterId} {
+        function matchesLetter() {
+          let letter = getAfter(/databases/$(database)/documents/trees/$(treeId)/letters/$(letterId)).data;
+          let ornament = request.resource.data;
+          return ornament.authorUid == letter.authorUid && ornament.style == letter.style
+            && ornament.x == letter.x && ornament.y == letter.y && ornament.createdAt == letter.createdAt;
+        }
+        allow get: if true;
+        allow list: if request.query.limit <= 12;
+        allow create: if request.auth != null
+          && !('deleting' in get(/databases/$(database)/documents/trees/$(treeId)).data)
+          && (owner(treeId) || request.resource.data.authorUid == request.auth.uid)
+          && shape(request.resource.data, ['authorUid', 'style', 'x', 'y', 'createdAt'])
+          && matchesLetter();
         allow update: if (owner(treeId) || (request.auth != null && request.auth.uid == resource.data.authorUid))
           && !('deleting' in get(/databases/$(database)/documents/trees/$(treeId)).data)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['x', 'y'])
