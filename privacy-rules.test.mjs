@@ -9,7 +9,7 @@ const token = uid => {
   return encode({ alg: 'none', typ: 'JWT' }) + '.' + encode({ sub: uid, user_id: uid,
     aud: 'demo-sobok', iss: 'https://securetoken.google.com/demo-sobok',
     iat: Math.floor(Date.now() / 1000), exp: Math.floor(Date.now() / 1000) + 3600,
-    firebase: { sign_in_provider: uid === 'tree-owner' ? 'google.com' : 'anonymous' },
+    firebase: { sign_in_provider: uid === 'tree-owner' ? 'password' : 'anonymous' },
   }) + '.';
 };
 const fields = obj => Object.fromEntries(Object.entries(obj).map(([key, value]) => [key,

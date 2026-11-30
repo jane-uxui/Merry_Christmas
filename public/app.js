@@ -143,10 +143,10 @@ function deleteTreePrompt() {
       notice('트리와 편지를 삭제했어요.');
     } catch (error) {
       if (error.code === 'permission-denied') {
-        throw new Error('삭제 권한을 확인하지 못했어요. 트리를 만든 Google 계정인지 확인해 주세요. 같은 계정이라면 서비스의 Firebase 삭제 권한 설정을 업데이트해야 해요.');
+        throw new Error('삭제 권한을 확인하지 못했어요. 트리를 만든 계정인지 확인해 주세요.');
       }
       if (error.code === 'unauthenticated') {
-        throw new Error('로그인이 만료됐어요. 트리를 만든 Google 계정으로 다시 로그인해 주세요.');
+        throw new Error('로그인이 만료됐어요. 트리를 만든 계정으로 다시 로그인해 주세요.');
       }
       throw new Error('삭제를 완료하지 못했어요. 연결을 확인하고 다시 눌러줘. 이미 삭제된 편지는 복구되지 않아.');
     } finally {
@@ -389,13 +389,57 @@ function submit(form, action, updateButton) {
 }
 
 function friendlyError(error) {
+  if (['auth/invalid-credential', 'auth/user-not-found', 'auth/wrong-password', 'auth/invalid-login-credentials'].includes(error.code)) return '아이디와 비밀번호를 다시 확인해 주세요.';
+  if (['auth/email-already-in-use', 'auth/credential-already-in-use'].includes(error.code)) return '같은 아이디·비밀번호 조합이 이미 있어요. 둘 중 하나를 바꿔 주세요.';
+  if (error.code === 'auth/operation-not-allowed') return '로그인 설정을 준비 중이에요. 잠시 후 다시 시도해 주세요.';
+  if (error.code === 'auth/weak-password') return '다른 비밀번호로 다시 시도해 주세요.';
   if (error.code === 'resource-exhausted' || error.code === 'auth/too-many-requests') return '요청이 많아요. 잠시 후 다시 시도해 주세요.';
   if (error.code === 'auth/popup-closed-by-user') return '로그인 창이 닫혔어요. 다시 시도해 주세요.';
   if (error.code === 'auth/popup-blocked') return '브라우저에서 팝업을 허용한 뒤 다시 눌러 주세요.';
   return '요청을 완료하지 못했어요. 연결을 확인하고 다시 시도해 주세요.';
 }
 
+function accountForm(mode, onComplete, converting = false) {
+  const joining = mode === 'register';
+  openSheet(converting ? '내 트리 로그인 설정' : joining ? '내 트리 계정 만들기' : '내 트리 로그인',
+    '<form class="form"><label>아이디<input name="username" autocomplete="username" maxlength="32" autocapitalize="none" spellcheck="false" required placeholder="원하는 아이디"></label>'
+    + '<label>비밀번호<input name="password" type="password" autocomplete="' + (joining ? 'new-password' : 'current-password') + '" minlength="4" maxlength="128" required placeholder="4자 이상 입력해 주세요"></label>'
+    + (joining ? '<label>비밀번호 확인<input name="confirmation" type="password" autocomplete="new-password" minlength="4" maxlength="128" required placeholder="한 번 더 입력해 주세요"></label>' : '')
+    + '<p class="account-note">' + (joining ? '아이디는 중복돼도 괜찮아요. 아이디와 비밀번호 조합은 달라야 해요.<br>아이디·비밀번호 찾기는 제공하지 않으니 꼭 기억해 주세요.' : '트리를 만들 때 정한 아이디와 비밀번호를 입력해 주세요.') + '</p>'
+    + '<p class="error" role="alert"></p><button class="primary" type="submit">' + (joining ? '이 계정으로 시작하기' : '로그인') + '</button></form>'
+    + (!converting ? '<button type="button" class="account-switch">' + (joining ? '이미 계정이 있어요 · 로그인' : '처음이에요 · 계정 만들기') + '</button>'
+      + '<button type="button" class="account-legacy">기존 Google 트리 연결하기</button>' : ''));
+  const form = sheet.querySelector('form');
+  const lock = busy => sheet.querySelectorAll('.close, .account-switch, .account-legacy').forEach(button => { button.disabled = busy; });
+  const preventCancel = event => { if (form.dataset.submitting) event.preventDefault(); };
+  sheet.addEventListener('cancel', preventCancel);
+  sheet.addEventListener('close', () => sheet.removeEventListener('cancel', preventCancel), { once: true });
+  sheet.querySelector('.account-switch')?.addEventListener('click', () => accountForm(joining ? 'login' : 'register', onComplete));
+  sheet.querySelector('.account-legacy')?.addEventListener('click', async event => {
+    event.currentTarget.disabled = true;
+    try { await store.legacySignIn(); accountForm('register', onComplete, true); }
+    catch (error) { form.querySelector('.error').textContent = friendlyError(error); event.currentTarget.disabled = false; }
+  });
+  submit(form, async () => {
+    const username = form.elements.username.value;
+    const password = form.elements.password.value;
+    if (joining && password !== form.elements.confirmation.value) throw new Error('비밀번호가 서로 달라요. 다시 확인해 주세요.');
+    lock(true);
+    try {
+      if (joining) await store.register(username, password);
+      else await store.signIn(username, password);
+      form.reset();
+      const id = store.ownerId();
+      const existing = await store.tree(id);
+      sheet.close();
+      if (existing) location.assign(treeUrl(id));
+      else onComplete();
+    } finally { lock(false); }
+  });
+}
+
 function createForm() {
+  if (!store.ownerId()) { accountForm('register', createForm); return; }
   const draft = { name: '', background: EMPTY_BACKGROUND, styles: [0, 1], lit: false };
   const back = '<button type="button" class="back" id="back" aria-label="돌아가기"><img src="/art/create-back.svg" alt=""></button>';
   app.innerHTML = '<div class="create-screen"><div class="create-heading">' + back + '<h1>내 트리 만들기</h1><span aria-hidden="true"></span></div>'
@@ -406,7 +450,7 @@ function createForm() {
     + '<button type="button" id="choose-background">배경 바꾸기</button></div>'
     + '<div class="preview">' + scene(draft, true) + '</div></section>'
     + '<p class="error" role="alert"></p><button class="primary">내 트리 완성하기</button>'
-    + (!store.ownerId() ? '<p class="create-login-note">완성할 때 Google 계정으로 내 트리를 연결해요.</p>' : '') + '</form></div>';
+    + '</form></div>';
   window.scrollTo(0, 0);
   const form = app.querySelector('form');
   app.querySelector('#back').addEventListener('click', () => tree ? render() : renderHome());
@@ -428,17 +472,16 @@ function createForm() {
   app.querySelector('#styles').addEventListener('click', event => { draft.styles = choose(event, draft.styles, true); });
   submit(form, async () => {
     if (!draft.name) throw new Error('트리 이름을 입력해 주세요.');
-    await store.signIn();
     const id = await store.create({ name: draft.name, background: draft.background, styles: draft.styles });
     location.assign(treeUrl(id));
   });
 }
 
 async function myTree() {
+  if (!store.ownerId()) { accountForm('login', createForm); return; }
   const button = app.querySelector('#my-tree');
   button.disabled = true;
   try {
-    await store.signIn();
     const id = store.ownerId();
     if (id && await store.tree(id)) location.assign(treeUrl(id));
     else createForm();

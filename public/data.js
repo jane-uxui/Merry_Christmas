@@ -1,5 +1,6 @@
 import { firebaseConfig } from './firebase-config.js';
 import { deleteTreeData } from './delete-tree.js';
+import { deriveCredentials } from './credentials.js';
 
 const PAGE_SIZE = 12;
 export const isDemo = !firebaseConfig || new URLSearchParams(location.search).get('demo') === '1';
@@ -27,6 +28,8 @@ function localStore() {
     uid: () => uid,
     ownerId: () => uid,
     async signIn() {},
+    async register() {},
+    async legacySignIn() {},
     async signOut() {},
     async deleteTree(id) {
       if (id !== uid) throw new Error('내 트리만 삭제할 수 있어요.');
@@ -36,7 +39,7 @@ function localStore() {
     },
     async tree(id) { return read()[id]; },
     async create(fields) {
-      if (read()[uid]) throw new Error('이 구글 계정에는 이미 트리가 있어요. 내 트리 찾기로 확인해 주세요.');
+      if (read()[uid]) throw new Error('이 계정에는 이미 트리가 있어요. 내 트리 찾기로 확인해 주세요.');
       update(uid, () => ({ ...fields, background: fields.background ?? 14, lit: false, letters: [] }));
       return uid;
     },
@@ -98,8 +101,21 @@ async function cloudStore() {
   return {
     uid: () => auth.currentUser?.uid,
     ownerId,
-    async signIn() {
-      if (!ownerId()) await authApi.signInWithPopup(auth, new authApi.GoogleAuthProvider());
+    async signIn(username, password) {
+      const credentials = await deriveCredentials(username, password);
+      await authApi.signInWithEmailAndPassword(auth, credentials.email, credentials.password);
+    },
+    async register(username, password) {
+      const credentials = await deriveCredentials(username, password);
+      if (auth.currentUser && !auth.currentUser.providerData.some(item => item.providerId === 'password')) {
+        await authApi.linkWithCredential(auth.currentUser, authApi.EmailAuthProvider.credential(credentials.email, credentials.password));
+        await auth.currentUser.getIdToken(true);
+      } else {
+        await authApi.createUserWithEmailAndPassword(auth, credentials.email, credentials.password);
+      }
+    },
+    async legacySignIn() {
+      await authApi.signInWithPopup(auth, new authApi.GoogleAuthProvider());
     },
     async signOut() { await authApi.signOut(auth); },
     async deleteTree(id) {
@@ -113,11 +129,11 @@ async function cloudStore() {
     },
     async create(fields) {
       const id = ownerId();
-      if (!id) throw new Error('먼저 Google로 로그인해 주세요.');
+      if (!id) throw new Error('먼저 아이디와 비밀번호로 로그인해 주세요.');
       await db.runTransaction(firestore, async transaction => {
         const ref = treeRef(id);
         if ((await transaction.get(ref)).exists()) {
-          throw new Error('이 구글 계정에는 이미 트리가 있어요. 내 트리 찾기로 확인해 주세요.');
+          throw new Error('이 계정에는 이미 트리가 있어요. 내 트리 찾기로 확인해 주세요.');
         }
         transaction.set(ref, { ...fields, background: fields.background ?? 14, lit: false, ornamentsReady: true, createdAt: db.serverTimestamp() });
       });

@@ -283,6 +283,9 @@ dialog.compose { padding: 61px 12px 34px; }
 .compose legend { padding-inline: 4px; }
 .message-field { position: relative; }
 .message-privacy { color: #73766c; font-size: 12px; font-weight: 400; line-height: 1.5; }
+.account-note { margin: 0; color: #73766c; font-size: 12px; line-height: 1.7; }
+.account-switch, .account-legacy { display: block; margin: 16px auto 0; padding: 8px; border: 0; border-radius: 8px; background: transparent; color: var(--green); font-size: 13px; }
+.account-legacy { margin-top: 4px; color: #73766c; font-size: 12px; }
 .message-field textarea { padding-bottom: 30px; }
 #count { position: absolute; right: 12px; bottom: 12px; font-size: 10px; font-weight: 400; color: #636569; pointer-events: none; }
 .letter-list { display: grid; gap: 8px; margin-bottom: 12px; }
