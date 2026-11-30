@@ -4,6 +4,7 @@ import { extname } from 'node:path';
 import share from './api/share.js';
 
 const types = {
+  '.txt': 'text/plain; charset=utf-8',
   '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml',
 };
