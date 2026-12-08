@@ -445,7 +445,7 @@ function createForm() {
   app.innerHTML = '<div class="create-screen"><div class="create-heading">' + back + '<h1>내 트리 만들기</h1><span aria-hidden="true"></span></div>'
     + '<form class="form"><label>트리에 어떤 이름을 붙일까?<input name="name" placeholder="이름이나 별명을 4글자까지 입력해보아요" maxlength="4" required></label>'
     + '<fieldset id="styles"><legend>친구들이 달아줄 장식을 골라줘</legend>'
-    + choices([0, 1, 2, 3, 5, 6, 7, 4, 8, 9, 10].map(id => [styles[id], id]), styleNames, draft.styles) + '</fieldset>'
+    + choices([0, 1, 4, 8, 9, 10, 2, 3, 5, 6, 7].map(id => [styles[id], id]), styleNames, draft.styles) + '</fieldset>'
     + '<section class="create-preview" aria-labelledby="preview-title"><div class="preview-heading"><h2 id="preview-title">미리 보기</h2>'
     + '<button type="button" id="choose-background">배경 바꾸기</button></div>'
     + '<div class="preview">' + scene(draft, true) + '</div></section>'
